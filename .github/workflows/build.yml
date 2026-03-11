@@ -1,0 +1,43 @@
+name: Build Windows EXE
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install pyinstaller flask psutil py-cpuinfo pystray Pillow
+
+      - name: Build EXE
+        run: |
+          pyinstaller --onefile --windowed `
+            --name "CarbonTracker" `
+            --add-data "templates;templates" `
+            --icon "assets/icon.ico" `
+            app.py
+        continue-on-error: true
+
+      - name: Build EXE (no icon fallback)
+        if: failure()
+        run: |
+          pyinstaller --onefile --windowed `
+            --name "CarbonTracker" `
+            --add-data "templates;templates" `
+            app.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarbonTracker-Windows
+          path: dist/CarbonTracker.exe
+          if-no-files-found: error

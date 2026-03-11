@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🌱 CarbonTracker</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --border: #2a2d3a;
+      --accent: #22c55e;
+      --accent2: #3b82f6;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --cpu-color: #3b82f6;
+      --gpu-color: #8b5cf6;
+      --base-color: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; }
+    header h1 span { color: var(--accent); }
+    #status-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    #last-update { font-size: 0.75rem; color: var(--muted); }
+
+    /* ── Setup overlay ── */
+    #setup-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
+    }
+    #setup-overlay.hidden { display: none; }
+    .setup-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 40px;
+      width: min(540px, 95vw);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .setup-card h2 { font-size: 1.5rem; margin-bottom: 8px; }
+    .setup-card p { color: var(--muted); margin-bottom: 28px; font-size: 0.9rem; }
+    .setup-section { margin-bottom: 28px; }
+    .setup-section h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 12px; }
+    .option-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .option-btn {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 12px;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s;
+      font-size: 0.9rem;
+    }
+    .option-btn:hover { border-color: var(--accent); }
+    .option-btn.selected { border-color: var(--accent); background: rgba(34,197,94,0.08); }
+    .option-btn .opt-label { font-weight: 600; display: block; }
+    .option-btn .opt-sub { font-size: 0.75rem; color: var(--muted); margin-top: 3px; display: block; }
+    .btn-primary {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 14px 28px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 8px;
+      transition: opacity 0.2s;
+    }
+    .btn-primary:hover { opacity: 0.85; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Main layout ── */
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+    .grid-top { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+    .card-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    /* ── Big watts ── */
+    #card-watts { grid-column: span 1; }
+    .watts-number {
+      font-size: 3.5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--accent);
+    }
+    .watts-unit { font-size: 1.2rem; color: var(--muted); margin-left: 4px; }
+
+    /* ── Power bar ── */
+    .power-bar-wrap { margin: 12px 0 6px; }
+    .power-bar {
+      display: flex;
+      height: 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--border);
+    }
+    .power-bar-seg { transition: width 0.5s ease; height: 100%; }
+    .seg-cpu { background: var(--cpu-color); }
+    .seg-gpu { background: var(--gpu-color); }
+    .seg-base { background: var(--base-color); }
+    .bar-legend { display: flex; gap: 14px; margin-top: 8px; font-size: 0.78rem; color: var(--muted); }
+    .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    /* ── CO2 badge ── */
+    #card-co2 { display: flex; flex-direction: column; justify-content: space-between; }
+    .co2-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(34,197,94,0.1);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--accent);
+      width: fit-content;
+      margin-bottom: 12px;
+    }
+    .today-kwh { font-size: 1.6rem; font-weight: 700; }
+    .today-co2 { font-size: 1.1rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Equivalents ── */
+    .equiv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .equiv-item {
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .equiv-emoji { font-size: 1.6rem; display: block; margin-bottom: 4px; }
+    .equiv-value { font-size: 1.1rem; font-weight: 700; }
+    .equiv-label { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Motivational message ── */
+    #motivational {
+      grid-column: span 2;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: rgba(34,197,94,0.08);
+      border: 1px solid rgba(34,197,94,0.3);
+      text-align: center;
+    }
+
+    /* ── Hardware details ── */
+    .hw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+    .hw-item { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+    .hw-name { font-size: 0.7rem; color: var(--muted); margin-bottom: 2px; }
+    .hw-val { font-size: 0.9rem; font-weight: 600; }
+
+    /* ── Settings link ── */
+    .settings-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--muted); font-size: 0.8rem; cursor: pointer;
+      border: none; background: none; padding: 6px 10px;
+      border-radius: 6px; transition: color 0.2s;
+    }
+    .settings-link:hover { color: var(--text); }
+
+    /* ── Responsive ── */
+    @media (max-width: 700px) {
+      .grid-top { grid-template-columns: 1fr; }
+      .grid-bottom { grid-template-columns: 1fr; }
+      #motivational { grid-column: span 1; }
+      .option-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ Setup Overlay ════════════════════════════════════════════════════════ -->
+<div id="setup-overlay">
+  <div class="setup-card">
+    <h2>🌱 Bienvenue sur CarbonTracker</h2>
+    <p>Configurez votre profil pour estimer votre consommation avec précision. Ces paramètres sont stockés localement.</p>
+
+    <div class="setup-section">
+      <h3>Type de PC</h3>
+      <div class="option-grid" id="profile-options"></div>
+    </div>
+
+    <div class="setup-section">
+      <h3>Votre région / mix électrique</h3>
+      <div class="option-grid" id="region-options"></div>
+    </div>
+
+    <button class="btn-primary" id="setup-save-btn" disabled onclick="saveSetup()">
+      Commencer le suivi →
+    </button>
+  </div>
+</div>
+
+<!-- ═══ Main App ══════════════════════════════════════════════════════════════ -->
+<header>
+  <h1><span id="status-dot"></span>🌱 Carbon<span>Tracker</span></h1>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <span id="last-update">—</span>
+    <button class="settings-link" onclick="openSettings()">⚙️ Paramètres</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="grid-top">
+    <!-- Watts -->
+    <div class="card" id="card-watts">
+      <div class="card-label">⚡ Puissance estimée</div>
+      <div>
+        <span class="watts-number" id="total-watts">—</span>
+        <span class="watts-unit">W</span>
+      </div>
+      <div class="power-bar-wrap">
+        <div class="power-bar">
+          <div class="power-bar-seg seg-cpu" id="bar-cpu" style="width:0%"></div>
+          <div class="power-bar-seg seg-gpu" id="bar-gpu" style="width:0%"></div>
+          <div class="power-bar-seg seg-base" id="bar-base" style="width:100%"></div>
+        </div>
+        <div class="bar-legend">
+          <span><span class="legend-dot" style="background:var(--cpu-color)"></span>CPU <span id="leg-cpu">—</span>W</span>
+          <span><span class="legend-dot" style="background:var(--gpu-color)"></span>GPU <span id="leg-gpu">—</span>W</span>
+          <span><span class="legend-dot" style="background:var(--base-color)"></span>Baseline <span id="leg-base">—</span>W</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CO2 today -->
+    <div class="card" id="card-co2">
+      <div class="card-label">🌱 Empreinte aujourd'hui</div>
+      <div class="co2-badge" id="grid-badge">— gCO2/kWh</div>
+      <div>
+        <div class="today-kwh"><span id="today-kwh">—</span> kWh</div>
+        <div class="today-co2"><span id="today-co2">—</span> kg CO₂</div>
+      </div>
+    </div>
+
+    <!-- CPU / RAM -->
+    <div class="card">
+      <div class="card-label">🖥️ Système</div>
+      <div class="hw-grid">
+        <div class="hw-item">
+          <div class="hw-name">CPU</div>
+          <div class="hw-val"><span id="cpu-pct">—</span>%</div>
+          <div class="hw-name" style="margin-top:4px" id="cpu-model">—</div>
+        </div>
+        <div class="hw-item">
+          <div class="hw-name">RAM</div>
+          <div class="hw-val"><span id="ram-pct">—</span>%</div>
+          <div class="hw-name" style="margin-top:4px"><span id="ram-used">—</span> / <span id="ram-total">—</span> GB</div>
+        </div>
+        <div class="hw-item" style="grid-column:span 2">
+          <div class="hw-name">GPU</div>
+          <div class="hw-val" id="gpu-name">—</div>
+          <div class="hw-name" id="gpu-watts" style="margin-top:4px">—</div>
+        </div>
+        <div class="hw-item" id="cpu-temp-item" style="display:none">
+          <div class="hw-name">Temp CPU</div>
+          <div class="hw-val"><span id="cpu-temp">—</span>°C</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-bottom">
+    <!-- Equivalents -->
+    <div class="card">
+      <div class="card-label">🔢 Équivalences</div>
+      <div class="equiv-grid">
+        <div class="equiv-item">
+          <span class="equiv-emoji">🚗</span>
+          <div class="equiv-value"><span id="eq-car">—</span> km</div>
+          <div class="equiv-label">en voiture</div>
+        </div>
+        <div class="equiv-item">
+          <span class="equiv-emoji">🚄</span>
+          <div class="equiv-value"><span id="eq-tgv">—</span> km</div>
+          <div class="equiv-label">en TGV</div>
+        </div>
+        <div class="equiv-item">
+          <span class="equiv-emoji">📱</span>
+          <div class="equiv-value"><span id="eq-phone">—</span></div>
+          <div class="equiv-label">charges smartphone</div>
+        </div>
+        <div class="equiv-item">
+          <span class="equiv-emoji">🌳</span>
+          <div class="equiv-value"><span id="eq-tree">—</span> min</div>
+          <div class="equiv-label">absorption arbre</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Motivational + profile info -->
+    <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+      <div>
+        <div class="card-label">💬 Bilan</div>
+        <div id="motivational">—</div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:8px;">
+        Profil : <span id="info-profile" style="color:var(--text)">—</span> &nbsp;|&nbsp;
+        Région : <span id="info-region" style="color:var(--text)">—</span>
+        <br/>
+        <button class="settings-link" style="margin-top:6px;padding:0;" onclick="resetToday()">🔄 Réinitialiser aujourd'hui</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let selectedProfile = null;
+let selectedRegion = null;
+let profilesData = {};
+let regionsData = {};
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  const res = await fetch('/api/config');
+  const data = await res.json();
+  profilesData = data.profiles;
+  regionsData = data.regions;
+
+  if (!data.configured) {
+    buildSetupOptions(data.profiles, data.regions);
+    document.getElementById('setup-overlay').classList.remove('hidden');
+  } else {
+    document.getElementById('setup-overlay').classList.add('hidden');
+    startPolling();
+  }
+}
+
+function buildSetupOptions(profiles, regions) {
+  const pg = document.getElementById('profile-options');
+  const rg = document.getElementById('region-options');
+  pg.innerHTML = '';
+  rg.innerHTML = '';
+
+  const profileSubs = {
+    laptop: '15W TDP · 30W baseline',
+    desktop: '65W TDP · 80W baseline',
+    desktop_gaming: '125W TDP · 100W baseline',
+    workstation: '165W TDP · 150W baseline',
+  };
+  const regionSubs = {
+    france: '52 gCO₂/kWh',
+    europe: '295 gCO₂/kWh',
+    usa: '386 gCO₂/kWh',
+    world: '475 gCO₂/kWh',
+  };
+
+  for (const [key, p] of Object.entries(profiles)) {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.dataset.key = key;
+    btn.innerHTML = `<span class="opt-label">${p.label}</span><span class="opt-sub">${profileSubs[key] || ''}</span>`;
+    btn.onclick = () => {
+      document.querySelectorAll('#profile-options .option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedProfile = key;
+      checkSetupReady();
+    };
+    pg.appendChild(btn);
+  }
+
+  for (const [key, r] of Object.entries(regions)) {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.dataset.key = key;
+    btn.innerHTML = `<span class="opt-label">${r.label}</span><span class="opt-sub">${regionSubs[key] || ''}</span>`;
+    btn.onclick = () => {
+      document.querySelectorAll('#region-options .option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedRegion = key;
+      checkSetupReady();
+    };
+    rg.appendChild(btn);
+  }
+}
+
+function checkSetupReady() {
+  document.getElementById('setup-save-btn').disabled = !(selectedProfile && selectedRegion);
+}
+
+async function saveSetup() {
+  await fetch('/api/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({profile: selectedProfile, region: selectedRegion}),
+  });
+  document.getElementById('setup-overlay').classList.add('hidden');
+  startPolling();
+}
+
+function openSettings() {
+  fetch('/api/config').then(r => r.json()).then(data => {
+    profilesData = data.profiles;
+    regionsData = data.regions;
+    selectedProfile = data.config.profile || null;
+    selectedRegion = data.config.region || null;
+    buildSetupOptions(data.profiles, data.regions);
+    // Re-select current
+    if (selectedProfile) {
+      document.querySelector(`#profile-options [data-key="${selectedProfile}"]`)?.classList.add('selected');
+    }
+    if (selectedRegion) {
+      document.querySelector(`#region-options [data-key="${selectedRegion}"]`)?.classList.add('selected');
+    }
+    checkSetupReady();
+    document.getElementById('setup-overlay').classList.remove('hidden');
+  });
+}
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+function startPolling() {
+  fetchStats();
+  setInterval(fetchStats, 5000);
+}
+
+async function fetchStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const d = await res.json();
+    updateUI(d);
+  } catch(e) {
+    console.warn('Stats fetch error', e);
+  }
+}
+
+function fmt(n, dec=1) {
+  if (n === null || n === undefined) return '—';
+  return Number(n).toFixed(dec);
+}
+
+function updateUI(d) {
+  // Watts
+  const total = d.power.total_w;
+  document.getElementById('total-watts').textContent = fmt(total, 0);
+
+  // Bar
+  if (total > 0) {
+    const cpuPct = (d.power.cpu_w / total * 100).toFixed(1);
+    const gpuPct = (d.power.gpu_w / total * 100).toFixed(1);
+    const basePct = (d.power.baseline_w / total * 100).toFixed(1);
+    document.getElementById('bar-cpu').style.width = cpuPct + '%';
+    document.getElementById('bar-gpu').style.width = gpuPct + '%';
+    document.getElementById('bar-base').style.width = basePct + '%';
+  }
+  document.getElementById('leg-cpu').textContent = fmt(d.power.cpu_w);
+  document.getElementById('leg-gpu').textContent = fmt(d.power.gpu_w);
+  document.getElementById('leg-base').textContent = d.power.baseline_w;
+
+  // CO2 badge
+  document.getElementById('grid-badge').textContent = `${d.region.gco2_kwh} gCO₂/kWh`;
+  document.getElementById('today-kwh').textContent = fmt(d.today_kwh, 3);
+  document.getElementById('today-co2').textContent = fmt(d.carbon.kg_co2, 4);
+
+  // CPU/RAM
+  document.getElementById('cpu-pct').textContent = fmt(d.cpu.percent, 0);
+  document.getElementById('cpu-model').textContent = d.cpu.model ? d.cpu.model.substring(0, 30) : '—';
+  document.getElementById('ram-pct').textContent = fmt(d.ram.percent, 0);
+  document.getElementById('ram-used').textContent = fmt(d.ram.used_gb, 1);
+  document.getElementById('ram-total').textContent = fmt(d.ram.total_gb, 1);
+
+  // GPU
+  document.getElementById('gpu-name').textContent = d.gpu.name || '—';
+  if (d.gpu.power_w !== null) {
+    document.getElementById('gpu-watts').textContent = `${fmt(d.gpu.power_w, 0)}W · ${d.gpu.util_pct !== null ? fmt(d.gpu.util_pct, 0) + '%' : ''}`;
+  } else {
+    document.getElementById('gpu-watts').textContent = 'Puissance non disponible';
+  }
+
+  // CPU temp
+  if (d.cpu.temp_c !== null) {
+    document.getElementById('cpu-temp-item').style.display = 'block';
+    document.getElementById('cpu-temp').textContent = fmt(d.cpu.temp_c, 0);
+  }
+
+  // Equivalents
+  document.getElementById('eq-car').textContent = fmt(d.carbon.car_km, 2);
+  document.getElementById('eq-tgv').textContent = fmt(d.carbon.tgv_km, 1);
+  document.getElementById('eq-phone').textContent = fmt(d.carbon.phone_charges, 1);
+  document.getElementById('eq-tree').textContent = fmt(d.carbon.tree_minutes, 0);
+
+  // Motivational
+  const msg = document.getElementById('motivational');
+  msg.textContent = d.carbon.message;
+  const kg = d.carbon.kg_co2;
+  if (kg < 0.1) {
+    msg.style.background = 'rgba(34,197,94,0.08)';
+    msg.style.borderColor = 'rgba(34,197,94,0.3)';
+  } else if (kg < 0.5) {
+    msg.style.background = 'rgba(59,130,246,0.08)';
+    msg.style.borderColor = 'rgba(59,130,246,0.3)';
+  } else if (kg < 1.0) {
+    msg.style.background = 'rgba(245,158,11,0.08)';
+    msg.style.borderColor = 'rgba(245,158,11,0.3)';
+  } else {
+    msg.style.background = 'rgba(239,68,68,0.08)';
+    msg.style.borderColor = 'rgba(239,68,68,0.3)';
+  }
+
+  // Profile / region info
+  document.getElementById('info-profile').textContent = d.profile.label;
+  document.getElementById('info-region').textContent = d.region.label;
+
+  // Timestamp
+  const t = new Date(d.timestamp);
+  document.getElementById('last-update').textContent = `Mis à jour ${t.toLocaleTimeString('fr-FR')}`;
+}
+
+async function resetToday() {
+  if (!confirm('Réinitialiser le compteur d\'aujourd\'hui ?')) return;
+  await fetch('/api/reset_today', {method: 'POST'});
+  fetchStats();
+}
+
+// Start
+init();
+</script>
+</body>
+</html>
